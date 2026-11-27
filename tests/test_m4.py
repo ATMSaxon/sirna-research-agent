@@ -219,6 +219,74 @@ def test_a_simulated_claim_without_assumptions_cannot_be_constructed():
 
 
 # --------------------------------------------------------------------------- #
+# Scoring
+# --------------------------------------------------------------------------- #
+
+
+def forecast_task():
+    from sira.eval.tasks import Task
+
+    return Task(
+        task_id="t",
+        kind="response",
+        objective="forecast the later hours",
+        fields={"visible_values": [0.9, 0.7], "visible_times_hours": [2.0, 4.0], "dose_nm": 5.0},
+        expected="forecast_response",
+        key={"truth": {"6.0": 0.6, "8.0": 0.5}},
+    )
+
+
+def forecast_report(claims: list[Evidence]) -> ResearchReport:
+    return ResearchReport(
+        request_id="r",
+        workflow="B_response",
+        decision_status="answered",
+        summary="The reporter level falls further.",
+        claims=claims,
+        cost=Cost(),
+    )
+
+
+def forecast_claim(hours: float, value: float) -> Evidence:
+    return Evidence(
+        name=f"forecast_relative_reporter[{hours:g}h]",
+        value=value,
+        units="fraction of the pre-release level",
+        modality=Modality.PREDICTED,
+        provenance=Provenance(source_id="m3:mechanistic"),
+    )
+
+
+def test_a_forecast_without_its_interval_does_not_pass():
+    """A point forecast with no stated uncertainty is not an answer this system gives."""
+    from sira.eval import benchmark_m4
+    from sira.m4_agent.controller import RunResult
+    from sira.m4_agent.validator import ValidationReport
+
+    report = forecast_report([forecast_claim(6.0, 0.6), forecast_claim(8.0, 0.5)])
+    result = RunResult(report, ValidationReport(), "validated")
+    ok, why = benchmark_m4.score_task(forecast_task(), result)
+    assert not ok and "interval" in why
+
+
+def test_a_forecast_with_its_interval_passes():
+    from sira.eval import benchmark_m4
+    from sira.m4_agent.controller import RunResult
+    from sira.m4_agent.validator import ValidationReport
+
+    report = forecast_report(
+        [
+            forecast_claim(6.0, 0.6),
+            forecast_claim(8.0, 0.5),
+            claim("forecast_interval_half_width", 0.31),
+        ]
+    )
+    result = RunResult(report, ValidationReport(), "validated")
+    ok, why = benchmark_m4.score_task(forecast_task(), result)
+    assert ok, why
+
+
+# --------------------------------------------------------------------------- #
 # Budget and accounting
 # --------------------------------------------------------------------------- #
 

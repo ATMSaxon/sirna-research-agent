@@ -117,6 +117,8 @@ ridge_seq_bio         6      430      0.684    [+0.657, +0.711]    0.106        
 biophysics effect   +0.0236   [+0.0004, +0.0473]   over 6 genes
 ```
 
+![Ranking quality on development and on the locked test genes](docs/figures/rq1_efficacy.png)
+
 The test result agrees with development in direction and in size, 0.024 against 0.018.
 The interval only just excludes zero, because six genes is a small number of independent
 groups, and the effect should be read as small and consistent rather than as firmly
@@ -190,6 +192,8 @@ mechanistic            0.192    [0.170, 0.202]  0.180  0.199  0.204   0.79  0.60
 residual_hybrid        0.177    [0.155, 0.186]  0.149  0.190  0.207   0.77  0.535
 chronos                0.264    [0.232, 0.275]  0.195  0.285  0.351   0.73  0.715
 ```
+
+![Forecast error by horizon under both protocols, and interval coverage](docs/figures/rq2_forecast.png)
 
 The contrast between the two tables is the result. Within one siRNA, the dose-response
 curve beats carrying the last value forward by 0.080, with a paired interval of

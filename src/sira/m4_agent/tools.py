@@ -294,6 +294,19 @@ def forecast_response(state: AgentState, resources: dict) -> ToolOutcome:
                 provenance=Provenance(source_id="m3:mechanistic"),
             )
         )
+    if result.calibrated:
+        # The interval is part of the answer, not a footnote, so it is recorded as
+        # evidence in its own right. A report that omits it is incomplete.
+        state.evidence.append(
+            Evidence(
+                name="forecast_interval_half_width",
+                value=round(float(width), 4),
+                units="fraction of the pre-release level",
+                modality=Modality.PREDICTED,
+                provenance=Provenance(source_id="m3:conformal"),
+                assumptions=[result.calibration_note] if result.calibration_note else [],
+            )
+        )
     return ToolOutcome(Status.OK, f"forecast {len(point)} horizon points")
 
 

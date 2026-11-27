@@ -156,10 +156,8 @@ def score_task(task: task_suite.Task, result: controller.RunResult) -> tuple[boo
         forecasts = [c for c in report.claims if c.name.startswith("forecast_relative_reporter")]
         if len(forecasts) != len(task.key["truth"]):
             return False, "a forecast was not produced for every requested hour"
-        if not report.limitations and not any(
-            "uncertain" in lim.lower() for lim in report.limitations
-        ):
-            pass  # uncertainty is carried by the interval, checked below
+        if not any(c.name == "forecast_interval_half_width" for c in report.claims):
+            return False, "the forecast was returned without its calibrated interval"
         return True, ""
 
     # sufficiency and malformed
