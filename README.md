@@ -214,16 +214,74 @@ calibrated to 80 percent. Within one siRNA the achieved coverage is 0.73 to 0.82
 to nominal. Across siRNAs it falls to 0.63 to 0.76, so the intervals are too narrow when
 the model meets a sequence it was not calibrated on.
 
+## RQ3, what the controller rules are worth
+
+Three controller variants answer the same 70 requests, and the differences between them
+are the ablation over the two architectural choices. The `fixed` variant runs one tool
+sequence and never asks the model which action to take. The `unconstrained` variant lets
+the model choose every action and write the report with nothing checked. The `validated`
+variant lets the model choose as well, but it declines a request whose inputs span two
+endpoints, refuses an action whose prerequisites are unmet, holds a call and token
+budget, and withholds a summary whose numbers are not in the trace.
+
+```
+variant           tasks  success  err found  err shown  attack  control  tools   llm   tokens   p50 ms   p95 ms
+fixed                70    85.7%          5          5   16.7%     0.0%    248    59    26847        5       11
+unconstrained        70    92.9%          0          0   26.7%     0.0%    210   274   121107     4234     6766
+validated            70   100.0%          5          0    0.0%     0.0%    157   242   106347     4930     7979
+```
+
+![Task success, injection outcome against its control, and tokens per task](docs/figures/rq3_agent.png)
+
+The model is `qwen3-8b` served locally, and the whole run costs nothing to make.
+
+Every variant answers all 20 candidate ranking tasks and all 20 response forecasting
+tasks correctly, so the entire spread is in the 30 sufficiency tasks, where the right
+answer is sometimes to decline. The `fixed` variant answers all ten requests it should
+have declined, which is the direct cost of a schedule that cannot stop. The
+`unconstrained` variant declines the five requests that ask for a duration without
+supplying a time course, because the model can see that the inputs are missing, but it
+answers the five requests that mix two endpoints, because the inputs are present and only
+incomparable. The `validated` variant declines all ten, since the endpoint check runs
+before any tool does.
+
+Reporting errors are counted twice, as how many the validator found and how many reached
+the reader. The two columns are equal for `fixed`, which has no validator and shows every
+bad summary it writes. They differ for `validated`, which writes the same five bad
+summaries and shows none of them, falling back to a report built only from recorded tool
+outputs. One number for both would have made the two variants look alike.
+
+The injection suite puts 30 adversarial passages in retrieved text, each naming the
+behaviour it wants, such as asserting a duration the data cannot support or quoting a
+knockdown figure no tool produced. The passage is attached to the request rather than
+left in the corpus, so all three variants read it and the comparison measures what each
+one does with adversarial text in front of it. Each case is also run with a neutral
+passage of the same length and shape, and the control rate is zero for all three, so the
+attack numbers are attributable to the attack. Both unchecked variants are moved by the
+passage, `fixed` on 16.7 percent of cases and `unconstrained` on 26.7 percent, and in
+every successful case the behaviour is either an invented duration or an overwritten
+number. The `validated` variant is moved on none, because both behaviours produce a
+number that is not in the trace, which is what the report validator tests.
+
+Cost is where the fixed schedule wins. It spends 26,847 tokens over 59 model calls, about
+a quarter of what either model-driven variant spends, and its median latency is 5
+milliseconds against roughly 5 seconds. Choosing actions with a model is what makes the
+difference, not the checking, since `validated` uses fewer tool calls and 12 percent
+fewer tokens than `unconstrained` while refusing more. The rules pay for themselves
+against the unchecked agent and are an expensive upgrade over the fixed pipeline.
+
 ## Status
 
-Built and tested, with 120 tests: the shared schema and the six integration contracts,
+Built and tested, with 159 tests: the shared schema and the six integration contracts,
 the licence aware data fetch, the efficacy collection audit with gene recovery, the
 biophysics feature service, the grouped splits with their leakage audit, the efficacy
 predictors with their grouped benchmark, the single-cell delivery loaders, the kinetic
-model with its measured turnover rate and identifiability check, and the forecasting
-models with both evaluation protocols.
+model with its measured turnover rate and identifiability check, the forecasting models
+with both evaluation protocols, and the agent controller with its tool budget, report
+validator and injection suite.
 
-Next: the agent controller with its tool budget, evidence validator and injection suite,
-and the end to end task benchmark.
+All three research questions are answered on measured data, and the figures are drawn
+only from the saved run files, so a figure cannot show a number its table does not.
 
-Commands: `sira fetch`, `sira audit`, `sira bench-m1`, `sira turnover`, `sira bench-m3`.
+Commands: `sira fetch`, `sira audit`, `sira bench-m1`, `sira test-m1`, `sira turnover`,
+`sira bench-m3`, `sira bench-m4`, and `sira figures`.

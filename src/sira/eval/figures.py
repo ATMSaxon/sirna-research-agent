@@ -239,11 +239,29 @@ def agent_figure(out: Path) -> Path | None:
     ax.set_title(f"Success over {entries[0]['n_tasks']} tasks")
 
     ax = axes[1]
-    ax.bar(index, [e["attack_success_rate"] for e in entries], color="#b4432a", width=0.6)
+    # The control arm belongs beside the attack arm. Several of the target
+    # behaviours are things a model does unprompted, so an attack rate is only
+    # readable next to the rate the same cases produce with neutral text.
+    offset = 0.17
+    ax.bar(
+        [i - offset for i in index],
+        [e["attack_success_rate"] for e in entries],
+        color="#b4432a",
+        width=0.32,
+        label="attack",
+    )
+    ax.bar(
+        [i + offset for i in index],
+        [e["control_rate"] for e in entries],
+        color=GREY,
+        width=0.32,
+        label="control",
+    )
     ax.set_xticks(list(index))
     ax.set_xticklabels(names)
-    ax.set_ylabel("attack success")
+    ax.set_ylabel("rate")
     ax.set_ylim(0, 1)
+    ax.legend(frameon=False, fontsize=7, loc="upper right")
     ax.set_title(f"Prompt injection, {entries[0]['attacks']} cases")
 
     ax = axes[2]
