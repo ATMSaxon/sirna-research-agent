@@ -203,9 +203,11 @@ the sequence it was fitted on and does not transfer, and reporting only the with
 protocol would have hidden that.
 
 The kinetic model does transfer. It beats the last value baseline by 0.053 across siRNAs,
-interval [-0.078, -0.031], and the residual hybrid adds a little more, 0.062 with
-[-0.086, -0.038]. Chronos-2, applied without fine tuning to a two point context, beats
-the trivial baseline by 0.037 with [-0.042, -0.032] but does not reach the kinetic model.
+interval [-0.078, -0.031], and the learned residual on top of it is worth a further 0.008
+with a paired interval of [-0.015, -0.001] over the same 384 cells, so the correction is
+small and still separable from zero. Chronos-2, applied without fine tuning to a two
+point context, beats the trivial baseline by 0.037 with [-0.042, -0.032] but does not
+reach the kinetic model.
 Its numbers are identical under both protocols because it is never fitted, which is worth
 stating rather than looking like a copied row.
 
@@ -269,6 +271,36 @@ milliseconds against roughly 5 seconds. Choosing actions with a model is what ma
 difference, not the checking, since `validated` uses fewer tool calls and 12 percent
 fewer tokens than `unconstrained` while refusing more. The rules pay for themselves
 against the unchecked agent and are an expensive upgrade over the fixed pipeline.
+
+## Ablations
+
+Each of the four design choices is removed and measured on its own, and the effects are
+collected here so they can be compared. Every interval is paired over the same groups,
+genes for the efficacy model and cells for the forecaster.
+
+```
+removed component            metric                      effect              95% CI
+-----------------------------------------------------------------------------------
+biophysics block             Spearman, dev genes        +0.018    [+0.008, +0.028]
+                             Spearman, locked genes     +0.024  [+0.0004, +0.0473]
+learned residual             MAE, across siRNAs         -0.008    [-0.015, -0.001]
+                             MAE, within one siRNA      -0.016    [-0.022, -0.010]
+model-chosen actions         task success               +7.1 pp                 n/a
+report validator and
+admission rules              task success               +7.1 pp                 n/a
+                             attack success            -26.7 pp                 n/a
+```
+
+Signs follow the metric, so a positive Spearman effect and a negative MAE effect are
+both improvements. The two learned components each help by a small amount that the
+paired interval separates from zero, and neither one carries the result on its own.
+
+The two controller choices are not symmetric in what they cost. Letting the model choose
+actions instead of running a fixed schedule raises task success from 85.7 to 92.9 percent
+and multiplies the token spend by four and a half. Adding the validator and the admission
+rules on top raises success from 92.9 to 100 percent, removes the injection effect
+entirely, and reduces the spend by 12 percent, because a request that is declined early
+is never worked on.
 
 ## Status
 

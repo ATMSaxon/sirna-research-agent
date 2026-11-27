@@ -61,6 +61,9 @@ class ProtocolResult:
     protocol: str
     scores: dict[str, ModelScore] = field(default_factory=dict)
     paired_vs_last_value: dict[str, dict] = field(default_factory=dict)
+    # Whether the learned residual adds anything to the kinetic model it corrects is a
+    # different question from whether either one beats carrying the last value forward.
+    paired_hybrid_vs_mechanistic: dict | None = None
     folds: list[str] = field(default_factory=list)
 
     def table(self) -> str:
@@ -87,6 +90,13 @@ class ProtocolResult:
         for name, cmp in self.paired_vs_last_value.items():
             lines.append(
                 f"  {name:<17}{cmp['difference']:+.4f}  "
+                f"[{cmp['ci_low']:+.4f}, {cmp['ci_high']:+.4f}]  over {cmp['n_cells']} cells"
+            )
+        cmp = self.paired_hybrid_vs_mechanistic
+        if cmp:
+            lines.append("")
+            lines.append(
+                f"residual_hybrid against mechanistic  {cmp['difference']:+.4f}  "
                 f"[{cmp['ci_low']:+.4f}, {cmp['ci_high']:+.4f}]  over {cmp['n_cells']} cells"
             )
         return "\n".join(lines)
@@ -244,20 +254,23 @@ def run(
         )
         result.scores[name] = score
 
-    baseline = pooled.get("last_value")
-    if baseline:
-        for name, bucket in pooled.items():
-            if name == "last_value" or not bucket["per_cell"]:
-                continue
-            n = min(len(bucket["per_cell"]), len(baseline["per_cell"]))
-            diffs = [bucket["per_cell"][i] - baseline["per_cell"][i] for i in range(n)]
-            lo, hi = _bootstrap_mean(diffs, seed=seed)
-            result.paired_vs_last_value[name] = {
-                "difference": float(np.mean(diffs)),
-                "ci_low": lo,
-                "ci_high": hi,
-                "n_cells": n,
-            }
+    def paired(model: str, against: str) -> dict | None:
+        """Mean per-cell error difference and its bootstrap interval, or None."""
+        a, b = pooled.get(model), pooled.get(against)
+        if not a or not b or not a["per_cell"] or not b["per_cell"]:
+            return None
+        n = min(len(a["per_cell"]), len(b["per_cell"]))
+        diffs = [a["per_cell"][i] - b["per_cell"][i] for i in range(n)]
+        lo, hi = _bootstrap_mean(diffs, seed=seed)
+        return {"difference": float(np.mean(diffs)), "ci_low": lo, "ci_high": hi, "n_cells": n}
+
+    for name in pooled:
+        if name == "last_value":
+            continue
+        cmp = paired(name, "last_value")
+        if cmp:
+            result.paired_vs_last_value[name] = cmp
+    result.paired_hybrid_vs_mechanistic = paired("residual_hybrid", "mechanistic")
     return result
 
 
@@ -288,6 +301,7 @@ def save(results: list[ProtocolResult], path: Path, extra: dict | None = None) -
                     for name, s in r.scores.items()
                 },
                 "paired_vs_last_value": r.paired_vs_last_value,
+                "paired_hybrid_vs_mechanistic": r.paired_hybrid_vs_mechanistic,
             }
             for r in results
         ],
