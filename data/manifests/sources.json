@@ -1,0 +1,60 @@
+{
+  "manifest_version": "1.0.0",
+  "note": "No source file is committed to this repository. Each entry below is fetched on demand by `sira fetch`, which records a sha256 so a later run can tell whether upstream changed. The terms field is the audited licence position, not a summary of the paper.",
+  "sources": [
+    {
+      "source_id": "huesken_oligoformer",
+      "role": "Core sequence efficacy development set.",
+      "citation": "Huesken D et al. Design of a genome-wide siRNA library using an artificial neural network. Nature Biotechnology. 2005;23:995-1001. doi:10.1038/nbt1118",
+      "redistribution": "prohibited",
+      "terms": "Obtained through the OligoFormer repository, whose LICENSE is a Tsinghua University proprietary agreement that forbids redistribution and sharing with third parties. Files are therefore downloaded locally and never committed or republished. Using the measurements for internal research is within the grant; shipping the files is not.",
+      "repo": "lulab/OligoFormer",
+      "ref": "main",
+      "files": [
+        {"path": "data/Hu.csv", "local": "huesken/Hu_processed.csv", "note": "Normalised label, binary y, and the sequence-derived td feature block."},
+        {"path": "data/unnorm/Hu.csv", "local": "huesken/Hu_unnorm.csv", "note": "Raw endpoint before normalisation. Kept as raw_response."},
+        {"path": "data/process_demo/raw/Hu.csv", "local": "huesken/Hu_raw.csv", "note": "Pre-processing input; used to confirm the normalisation direction."},
+        {"path": "Comparison methods/Monopoli-RF/datasets/Hu_partitioned.csv", "local": "huesken/Hu_monopoli.csv", "note": "Carries a per-record ID and the measurement standard deviation."}
+      ]
+    },
+    {
+      "source_id": "huesken_targets",
+      "role": "Target transcripts, used to recover the gene label that the efficacy table omits.",
+      "citation": "Per-gene tiling tables redistributed in the OligoFormer repository under Comparison methods/siRNAPred.",
+      "redistribution": "prohibited",
+      "terms": "Same OligoFormer proprietary LICENSE as above.",
+      "repo": "lulab/OligoFormer",
+      "ref": "main",
+      "tree_prefix": "Comparison methods/siRNAPred/siRNAPred/Hu/",
+      "local_dir": "huesken/targets/",
+      "note": "34 files, one per Huesken target gene. Each enumerates every tiled window with its transcript coordinates, which is enough to reconstruct the transcript span and assign each efficacy record to a gene."
+    },
+    {
+      "source_id": "reynolds_vickers_mix",
+      "role": "Secondary cross-study evaluation.",
+      "citation": "Mixed collection assembled by OligoFormer from Reynolds, Vickers and related studies.",
+      "redistribution": "prohibited",
+      "terms": "Same OligoFormer proprietary LICENSE as above.",
+      "repo": "lulab/OligoFormer",
+      "ref": "main",
+      "files": [
+        {"path": "data/Mix.csv", "local": "mix/Mix_processed.csv"},
+        {"path": "data/unnorm/Mix.csv", "local": "mix/Mix_unnorm.csv"}
+      ]
+    },
+    {
+      "source_id": "takayuki_reporter",
+      "role": "Reporter-endpoint collection, kept separate from the mRNA-endpoint sets.",
+      "citation": "Takayuki et al. collection as assembled by OligoFormer.",
+      "redistribution": "prohibited",
+      "terms": "Same OligoFormer proprietary LICENSE as above.",
+      "repo": "lulab/OligoFormer",
+      "ref": "main",
+      "files": [
+        {"path": "data/Taka.csv", "local": "taka/Taka_processed.csv"},
+        {"path": "data/unnorm/Taka.csv", "local": "taka/Taka_unnorm.csv"}
+      ],
+      "note": "The target context is an EGFP reporter construct, so the endpoint is reporter_fluorescence and these records never join the mRNA-level pool."
+    }
+  ]
+}

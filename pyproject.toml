@@ -1,0 +1,39 @@
+[project]
+name = "sira"
+version = "0.1.0"
+description = "siRNA research agent for candidate prioritization and early response forecasting"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26",
+    "pandas>=2.1",
+    "scipy>=1.11",
+    "scikit-learn>=1.4",
+    "pydantic>=2.6",
+    "viennarna>=2.6",
+    "requests>=2.31",
+]
+
+[project.optional-dependencies]
+forecast = ["torch>=2.2", "chronos-forecasting>=1.4"]
+dev = ["pytest>=8.0", "ruff>=0.4"]
+
+[project.scripts]
+sira = "sira.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sira"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

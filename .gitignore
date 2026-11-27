@@ -1,0 +1,23 @@
+# Redistribution of the upstream source collections is restricted; raw and derived
+# data stay local and are rebuilt with `sira fetch` from data/manifests/.
+data/raw/
+data/interim/
+data/processed/
+data/cache/
+runs/
+*.pth
+*.ckpt
+*.safetensors
+
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+uv.lock
+
+.DS_Store
+~$*.docx
