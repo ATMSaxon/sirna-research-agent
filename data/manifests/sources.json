@@ -11,10 +11,26 @@
       "repo": "lulab/OligoFormer",
       "ref": "main",
       "files": [
-        {"path": "data/Hu.csv", "local": "huesken/Hu_processed.csv", "note": "Normalised label, binary y, and the sequence-derived td feature block."},
-        {"path": "data/unnorm/Hu.csv", "local": "huesken/Hu_unnorm.csv", "note": "Raw endpoint before normalisation. Kept as raw_response."},
-        {"path": "data/process_demo/raw/Hu.csv", "local": "huesken/Hu_raw.csv", "note": "Pre-processing input; used to confirm the normalisation direction."},
-        {"path": "Comparison methods/Monopoli-RF/datasets/Hu_partitioned.csv", "local": "huesken/Hu_monopoli.csv", "note": "Carries a per-record ID and the measurement standard deviation."}
+        {
+          "path": "data/Hu.csv",
+          "local": "huesken/Hu_processed.csv",
+          "note": "Normalised label, binary y, and the sequence-derived td feature block."
+        },
+        {
+          "path": "data/unnorm/Hu.csv",
+          "local": "huesken/Hu_unnorm.csv",
+          "note": "Raw endpoint before normalisation. Kept as raw_response."
+        },
+        {
+          "path": "data/process_demo/raw/Hu.csv",
+          "local": "huesken/Hu_raw.csv",
+          "note": "Pre-processing input; used to confirm the normalisation direction."
+        },
+        {
+          "path": "Comparison methods/Monopoli-RF/datasets/Hu_partitioned.csv",
+          "local": "huesken/Hu_monopoli.csv",
+          "note": "Carries a per-record ID and the measurement standard deviation."
+        }
       ]
     },
     {
@@ -38,8 +54,14 @@
       "repo": "lulab/OligoFormer",
       "ref": "main",
       "files": [
-        {"path": "data/Mix.csv", "local": "mix/Mix_processed.csv"},
-        {"path": "data/unnorm/Mix.csv", "local": "mix/Mix_unnorm.csv"}
+        {
+          "path": "data/Mix.csv",
+          "local": "mix/Mix_processed.csv"
+        },
+        {
+          "path": "data/unnorm/Mix.csv",
+          "local": "mix/Mix_unnorm.csv"
+        }
       ]
     },
     {
@@ -51,10 +73,32 @@
       "repo": "lulab/OligoFormer",
       "ref": "main",
       "files": [
-        {"path": "data/Taka.csv", "local": "taka/Taka_processed.csv"},
-        {"path": "data/unnorm/Taka.csv", "local": "taka/Taka_unnorm.csv"}
+        {
+          "path": "data/Taka.csv",
+          "local": "taka/Taka_processed.csv"
+        },
+        {
+          "path": "data/unnorm/Taka.csv",
+          "local": "taka/Taka_unnorm.csv"
+        }
       ],
       "note": "The target context is an EGFP reporter construct, so the endpoint is reporter_fluorescence and these records never join the mRNA-level pool."
+    },
+    {
+      "source_id": "cytosolic_delivery_natcomm2023",
+      "role": "Single-cell cytosolic siRNA delivery and d1-eGFP knockdown dynamics.",
+      "citation": "Hedlund H, du Rietz H, Johansson JM, Eriksson HC, et al. Single-cell quantification and dose-response of cytosolic siRNA delivery. Nature Communications. 2023;14:1075. doi:10.1038/s41467-023-36752-1",
+      "redistribution": "permitted with attribution",
+      "terms": "The article is open access under Creative Commons Attribution 4.0 International, which permits use, adaptation and redistribution provided the source is credited. Derived tables may therefore be shared, and the citation above travels with every record.",
+      "urls": [
+        {
+          "url": "https://static-content.springer.com/esm/art%3A10.1038%2Fs41467-023-36752-1/MediaObjects/41467_2023_36752_MOESM9_ESM.xlsx",
+          "local": "natcomm2023/source_data.xlsx",
+          "note": "Source Data workbook, 45 sheets. Imaging interval is 5 minutes per frame, stated in the methods."
+        }
+      ],
+      "note": "Supplies three distinct things, kept apart because they measure different quantities: per-cell cytosolic dose with knockdown at 2, 4, 6, 8 and 10 hours (Fig. 5c and 5d); single-cell cytosolic siRNA traces with per-frame release-event labels (Fig. 3b and 3c); and d1-eGFP decay under translation block, which measures the protein turnover rate the kinetic model would otherwise assume (Supplementary Fig. 8).",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/"
     }
   ]
 }

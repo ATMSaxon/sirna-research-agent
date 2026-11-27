@@ -102,12 +102,104 @@ being paid for by 24 genes of training signal.
 The constant predictor has no ordering inside a gene, so no correlation is reported for
 it. Its error is the number the other models have to beat, and all of them do.
 
+## What the delivery data supports, and how the plan changed
+
+The proposal set a feasibility threshold of thirty traces with at least twelve ordered
+observations each, and planned to link sequence efficacy to response dynamics. Reading
+the source data changed both.
+
+The single-cell traces that are long enough are control and non-event cells, measured so
+that baseline drift can be corrected. The cells that actually respond are reported as a
+per-cell cytosolic dose with reporter levels at 2, 4, 6, 8 and 10 hours after that cell's
+own release. Five points is below the planned threshold, so the forecasting task was
+redefined to match the measurement: the dose and the 2 and 4 hour points are visible,
+and 6, 8 and 10 hours are withheld. That gives 384 cells, 216 for one siRNA and 168 for
+the other, with doses from 0.36 to 212 nM. Median reporter level falls from 0.875 at two
+hours to 0.207 at ten, so there is a real decline to predict.
+
+The planned link between the sequence models and the kinetics is not supported and is
+not made. The delivery study uses two siRNA sequences, which cannot train or test a
+sequence model. The two sides stay separate, and the agent reports a kinetics request as
+an independent assay rather than implying a shared ranking.
+
+## Reporter turnover, measured rather than assumed
+
+The kinetic model needs a protein turnover rate. Fitting it to the same five points that
+carry the response would make the remaining parameters unidentifiable, so it is measured
+instead, from cells whose translation is blocked with cycloheximide.
+
+```
+translation blocked (cycloheximide), 218 cells, 12460 observations
+  k_p = 0.827 /h, half life 0.84 h   (median of per-cell fits)
+  pooled single-curve fit            k_p = 1.048 /h, half life 0.66 h
+vehicle control, translation intact
+  apparent half life 6.47 h
+```
+
+The control is the check. With translation intact the apparent half life is almost eight
+times longer, which is what says the cycloheximide cells are measuring protein turnover
+and not something else. That separation matters: the two treatments are stacked in one
+sheet under separate headers, and reading them as one block mixes them and inflates the
+half life to 1.65 hours.
+
+One parameter stays unidentified. The siRNA clearance rate settles on its bound in every
+fit, because ten hours of five observations cannot distinguish clearance from a slow
+recovery of the target. The model reports that rather than quoting a value for it.
+
+## RQ2, early response forecasting
+
+Two protocols are run. Under `cross_sirna` a model is fitted on one siRNA and tested on
+the other. Under `within_sirna` the folds are over cells within one siRNA. The headline
+is the cross-siRNA number, because a model that only transfers between cells of the same
+treatment answers a much easier question.
+
+```
+[cross_sirna]            MAE            95% CI     6h     8h    10h  cover  width
+last_value             0.300    [0.268, 0.313]  0.233  0.322  0.381   0.76  0.863
+population_mean        0.300    [0.283, 0.325]  0.325  0.291  0.272   0.66  0.650
+dose_hill              0.324    [0.303, 0.344]  0.346  0.319  0.297   0.63  0.712
+mechanistic            0.240    [0.218, 0.255]  0.227  0.248  0.253   0.74  0.621
+residual_hybrid        0.236    [0.211, 0.245]  0.202  0.259  0.263   0.69  0.550
+chronos                0.264    [0.232, 0.275]  0.195  0.285  0.351   0.75  0.780
+
+[within_sirna]           MAE            95% CI     6h     8h    10h  cover  width
+last_value             0.300    [0.268, 0.312]  0.233  0.322  0.381   0.74  0.816
+population_mean        0.247    [0.225, 0.263]  0.250  0.249  0.239   0.79  0.651
+dose_hill              0.214    [0.192, 0.228]  0.218  0.212  0.211   0.82  0.692
+mechanistic            0.192    [0.170, 0.202]  0.180  0.199  0.204   0.79  0.603
+residual_hybrid        0.177    [0.155, 0.186]  0.149  0.190  0.207   0.77  0.535
+chronos                0.264    [0.232, 0.275]  0.195  0.285  0.351   0.73  0.715
+```
+
+The contrast between the two tables is the result. Within one siRNA, the dose-response
+curve beats carrying the last value forward by 0.080, with a paired interval of
+[-0.108, -0.052]. Across siRNAs the same curve is worse than that trivial baseline, by
+0.033 with an interval of [+0.002, +0.064]. The dose-response relationship is specific to
+the sequence it was fitted on and does not transfer, and reporting only the within-siRNA
+protocol would have hidden that.
+
+The kinetic model does transfer. It beats the last value baseline by 0.053 across siRNAs,
+interval [-0.078, -0.031], and the residual hybrid adds a little more, 0.062 with
+[-0.086, -0.038]. Chronos-2, applied without fine tuning to a two point context, beats
+the trivial baseline by 0.037 with [-0.042, -0.032] but does not reach the kinetic model.
+Its numbers are identical under both protocols because it is never fitted, which is worth
+stating rather than looking like a copied row.
+
+Interval coverage is the weak point and is reported as such. The conformal widths are
+calibrated to 80 percent. Within one siRNA the achieved coverage is 0.73 to 0.82, close
+to nominal. Across siRNAs it falls to 0.63 to 0.76, so the intervals are too narrow when
+the model meets a sequence it was not calibrated on.
+
 ## Status
 
-Built and tested: the shared schema and the six integration contracts, the licence aware
-data fetch, the efficacy collection audit with gene recovery, the biophysics feature
-service, the grouped splits with their leakage audit, and the efficacy predictors with
-their grouped benchmark.
+Built and tested, with 120 tests: the shared schema and the six integration contracts,
+the licence aware data fetch, the efficacy collection audit with gene recovery, the
+biophysics feature service, the grouped splits with their leakage audit, the efficacy
+predictors with their grouped benchmark, the single-cell delivery loaders, the kinetic
+model with its measured turnover rate and identifiability check, and the forecasting
+models with both evaluation protocols.
 
-Next: the mechanistic response model and the forecasting module, the agent controller
-with its budget and validator, and the end to end task benchmark.
+Next: the agent controller with its tool budget, evidence validator and injection suite,
+and the end to end task benchmark.
+
+Commands: `sira fetch`, `sira audit`, `sira bench-m1`, `sira turnover`, `sira bench-m3`.

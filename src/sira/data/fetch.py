@@ -24,18 +24,25 @@ LOCKFILE = "fetch.lock.json"
 
 @dataclass(frozen=True)
 class FetchItem:
+    """One file to obtain. ``repo`` is empty when ``remote_path`` is a direct URL."""
+
     source_id: str
     repo: str
     ref: str
     remote_path: str
     local_path: Path
 
+    @property
+    def is_url(self) -> bool:
+        return not self.repo
+
 
 def _request(url: str, accept: str) -> bytes:
     headers = {"Accept": accept, "User-Agent": "sira-data-fetch"}
-    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
+    if url.startswith(GITHUB_API):
+        token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
     req = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(req, timeout=60) as resp:  # noqa: S310 - fixed api host
         return resp.read()
@@ -58,6 +65,10 @@ def plan(manifest_path: Path = MANIFEST_PATH, raw_dir: Path = RAW_DIR) -> list[F
     manifest = json.loads(manifest_path.read_text())
     items: list[FetchItem] = []
     for src in manifest["sources"]:
+        for f in src.get("urls", []):
+            items.append(FetchItem(src["source_id"], "", "", f["url"], raw_dir / f["local"]))
+        if "repo" not in src:
+            continue
         repo, ref = src["repo"], src["ref"]
         for f in src.get("files", []):
             items.append(FetchItem(src["source_id"], repo, ref, f["path"], raw_dir / f["local"]))
@@ -86,9 +97,12 @@ def fetch_all(
         if item.local_path.exists() and not force:
             digest = hashlib.sha256(item.local_path.read_bytes()).hexdigest()
         else:
-            blob = _request(
-                _contents_url(item.repo, item.remote_path, item.ref), "application/vnd.github.raw"
+            url = (
+                item.remote_path
+                if item.is_url
+                else _contents_url(item.repo, item.remote_path, item.ref)
             )
+            blob = _request(url, "*/*" if item.is_url else "application/vnd.github.raw")
             item.local_path.parent.mkdir(parents=True, exist_ok=True)
             item.local_path.write_bytes(blob)
             digest = hashlib.sha256(blob).hexdigest()
