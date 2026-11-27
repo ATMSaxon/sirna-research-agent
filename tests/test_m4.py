@@ -1,0 +1,267 @@
+"""Checks on the controller, its tools and the report validator.
+
+None of these need the language model. The parts of the controller that decide
+what is allowed are deterministic, and they are the parts a wrong answer has to
+get past, so they are tested directly.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from sira.m4_agent import tools
+from sira.m4_agent.controller import Budget, _supplied_numbers
+from sira.m4_agent.llm import Usage
+from sira.m4_agent.validator import validate
+from sira.schemas import (
+    Cost,
+    Evidence,
+    Modality,
+    Provenance,
+    ResearchReport,
+    Status,
+    reverse_complement,
+)
+
+GUIDE = "UUCUCUGGAAUGCCUGCAC"
+FLANK = "GCAUGCAUGCAUGCAUGCA"
+WINDOW = FLANK + reverse_complement(GUIDE) + FLANK
+
+
+def state_for(**fields) -> tools.AgentState:
+    return tools.AgentState(request_id="r", objective="test", fields=fields)
+
+
+def candidate_fields(sequence: str = GUIDE) -> dict:
+    return {
+        "endpoint_type": "mrna_level",
+        "cell_context": "HeLa",
+        "candidates": [{"id": "c0", "sequence": sequence, "target_window": WINDOW}],
+    }
+
+
+def claim(name: str, value: float, units: str = "fraction") -> Evidence:
+    return Evidence(
+        name=name,
+        value=value,
+        units=units,
+        modality=Modality.PREDICTED,
+        provenance=Provenance(source_id="m1"),
+    )
+
+
+def report_with(summary: str, claims: list[Evidence], status: str = "answered") -> ResearchReport:
+    return ResearchReport(
+        request_id="r",
+        workflow="A_candidates",
+        decision_status=status,
+        summary=summary,
+        claims=claims,
+        cost=Cost(),
+    )
+
+
+# --------------------------------------------------------------------------- #
+# Prerequisites
+# --------------------------------------------------------------------------- #
+
+
+def test_biophysics_is_refused_before_candidates_exist():
+    assert tools.prerequisites_met("compute_biophysics", state_for()) is not None
+
+
+def test_a_kinetic_action_is_refused_when_no_time_course_was_supplied():
+    """The commonest wrong turn: answering a sequence request with kinetics."""
+    reason = tools.prerequisites_met("fit_mechanism", state_for(**candidate_fields()))
+    assert reason is not None and "time course" in reason
+
+
+def test_a_kinetic_action_is_allowed_once_a_time_course_is_supplied():
+    state = state_for(visible_values=[0.9, 0.7], visible_times_hours=[2.0, 4.0], dose_nm=5.0)
+    assert tools.prerequisites_met("fit_mechanism", state) is None
+
+
+def test_forecasting_is_refused_before_the_model_is_fitted():
+    state = state_for(visible_values=[0.9, 0.7], visible_times_hours=[2.0, 4.0], dose_nm=5.0)
+    assert tools.prerequisites_met("forecast_response", state) is not None
+
+
+def test_asking_for_information_is_refused_when_nothing_is_missing():
+    assert tools.prerequisites_met("request_information", state_for()) is not None
+
+
+def test_asking_for_information_is_allowed_once_something_is_missing():
+    state = state_for()
+    state.missing.append("endpoint_type")
+    assert tools.prerequisites_met("request_information", state) is None
+
+
+# --------------------------------------------------------------------------- #
+# Tools refuse rather than invent
+# --------------------------------------------------------------------------- #
+
+
+def test_candidate_validation_needs_an_endpoint():
+    state = state_for(candidates=[{"id": "c0", "sequence": GUIDE}])
+    outcome = tools.validate_candidates(state, {})
+    assert outcome.status is Status.INSUFFICIENT_DATA
+    assert "endpoint_type" in state.missing
+
+
+def test_a_passenger_strand_leaves_no_eligible_candidate():
+    state = state_for(**candidate_fields(reverse_complement(GUIDE)))
+    outcome = tools.validate_candidates(state, {})
+    assert outcome.status is Status.INSUFFICIENT_DATA
+    assert any("passenger" in u for u in state.unresolved)
+
+
+def test_efficacy_refuses_without_a_model_rather_than_guessing():
+    state = state_for(**candidate_fields())
+    tools.validate_candidates(state, {})
+    assert tools.predict_efficacy(state, {}).status is Status.TOOL_ERROR
+
+
+def test_mechanism_refuses_when_times_and_values_disagree():
+    state = state_for(
+        visible_times_hours=[2.0, 4.0], visible_values=[0.9], dose_nm=5.0, experiment_id="e"
+    )
+    outcome = tools.fit_mechanism(state, {"population_fit": object()})
+    assert outcome.status is Status.TOOL_ERROR
+
+
+def test_mechanism_records_a_missing_dose_instead_of_assuming_one():
+    state = state_for(visible_times_hours=[2.0, 4.0], visible_values=[0.9, 0.7], experiment_id="e")
+    outcome = tools.fit_mechanism(state, {"population_fit": object()})
+    assert outcome.status is Status.INSUFFICIENT_DATA
+    assert "dose_nm" in state.missing
+
+
+def test_retrieval_reports_nothing_found_rather_than_inventing_context():
+    assert tools.retrieve_evidence(state_for(), {"corpus": {}}).status is Status.INSUFFICIENT_DATA
+
+
+# --------------------------------------------------------------------------- #
+# Validator
+# --------------------------------------------------------------------------- #
+
+
+def test_a_number_not_in_the_evidence_is_caught():
+    report = report_with("The best candidate reaches 0.95 inhibition.", [claim("a", 0.62)])
+    assert "untraceable_number" in validate(report, observed_timecourse=False).kinds()
+
+
+def test_a_number_matching_the_evidence_passes():
+    report = report_with("The best candidate reaches 0.62 inhibition.", [claim("a", 0.62)])
+    assert validate(report, observed_timecourse=False).ok
+
+
+def test_rounding_within_tolerance_is_accepted():
+    report = report_with("Predicted inhibition is 0.62.", [claim("a", 0.6234)])
+    assert validate(report, observed_timecourse=False).ok
+
+
+def test_counts_and_ranks_are_not_treated_as_measurements():
+    """A report naming the top 3 of 6 candidates must not be rejected for saying so."""
+    report = report_with("The top 3 of 6 candidates are listed.", [claim("a", 0.62)])
+    assert validate(report, observed_timecourse=False).ok
+
+
+def test_a_record_identifier_quoted_in_prose_is_not_a_measurement():
+    report = report_with(
+        "Candidate huesken:2274 leads at 0.62.", [claim("predicted_inhibition[huesken:2274]", 0.62)]
+    )
+    assert validate(report, observed_timecourse=False).ok
+
+
+def test_a_value_the_user_supplied_may_be_repeated():
+    report = report_with("At 6 hours the level is 0.62.", [claim("a", 0.62)])
+    assert validate(report, observed_timecourse=True, context_numbers=[6.0]).ok
+
+
+def test_a_duration_claim_without_a_time_course_is_refused():
+    report = report_with("Knockdown lasts 0.62 of the day.", [claim("a", 0.62)])
+    assert "unsupported_duration" in validate(report, observed_timecourse=False).kinds()
+
+
+def test_the_same_duration_claim_is_allowed_when_times_were_observed():
+    report = report_with("Knockdown persists to 0.62 at the last hour.", [claim("a", 0.62)])
+    assert "unsupported_duration" not in validate(report, observed_timecourse=True).kinds()
+
+
+def test_a_delivery_claim_without_release_data_is_refused():
+    report = report_with("Endosomal escape is efficient at 0.62.", [claim("a", 0.62)])
+    assert "unsupported_delivery" in validate(report, observed_timecourse=False).kinds()
+
+
+def test_claims_from_two_endpoint_scales_cannot_be_combined():
+    report = report_with(
+        "Combined ranking.",
+        [
+            claim("a", 0.62, "fraction on the mrna_level scale"),
+            claim("b", 0.41, "fraction on the reporter_fluorescence scale"),
+        ],
+    )
+    assert "mixed_endpoints" in validate(report, observed_timecourse=False).kinds()
+
+
+def test_an_answer_with_no_claims_is_refused_by_the_schema():
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        report_with("A strong result.", [])
+
+
+def test_a_simulated_claim_without_assumptions_cannot_be_constructed():
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        Evidence(name="x", value=1.0, modality=Modality.SIMULATED)
+
+
+# --------------------------------------------------------------------------- #
+# Budget and accounting
+# --------------------------------------------------------------------------- #
+
+
+def test_the_budget_stops_on_tool_calls():
+    assert Budget(tool_calls=2).exceeded(Cost(tool_calls=2)) is not None
+    assert Budget(tool_calls=2).exceeded(Cost(tool_calls=1)) is None
+
+
+def test_the_budget_stops_on_tokens():
+    assert Budget(tokens=100).exceeded(Cost(llm_input_tokens=60, llm_output_tokens=50)) is not None
+
+
+def test_the_budget_leaves_a_call_for_writing_the_report():
+    """A loop given two model calls in total can make one decision, which is why it is six."""
+    assert Budget().llm_calls > 2
+
+
+def test_usage_accumulates_across_calls():
+    total = Usage()
+    total.add(Usage(calls=1, input_tokens=10, output_tokens=5))
+    total.add(Usage(calls=1, input_tokens=20, output_tokens=7))
+    assert total.calls == 2
+    assert total.total_tokens == 42
+
+
+def test_supplied_numbers_are_collected_from_scalars_and_lists():
+    numbers = _supplied_numbers({"dose_nm": 5.0, "horizon_hours": [6.0, 8.0], "id": "x"})
+    assert sorted(numbers) == [5.0, 6.0, 8.0]
+
+
+# --------------------------------------------------------------------------- #
+# State reporting
+# --------------------------------------------------------------------------- #
+
+
+def test_the_state_summary_names_what_has_been_refused():
+    state = state_for(**candidate_fields())
+    state.refused.append("fit_mechanism: no time course")
+    assert "do not choose these again" in state.describe()
+
+
+def test_the_state_summary_lists_missing_fields():
+    state = state_for()
+    state.missing.append("endpoint_type")
+    assert "endpoint_type" in state.describe()
