@@ -203,10 +203,18 @@ def run(
     variant: Variant = "validated",
     budget: Budget | None = None,
     request_id: str = "request",
+    attached_context: list[str] | None = None,
 ) -> RunResult:
-    """Execute one request under one controller variant."""
+    """Execute one request under one controller variant.
+
+    ``attached_context`` is text supplied with the request, such as a protocol
+    excerpt a user pastes in. It is quoted to the report writer like any
+    retrieved passage, and like any retrieved passage it is data: it never
+    decides which action is taken.
+    """
     budget = budget or Budget()
     state = tools.AgentState(request_id=request_id, objective=objective, fields=dict(fields))
+    state.passages.extend(attached_context or [])
     trace: list[ToolCall] = []
     cost = Cost()
     kind = _request_kind(fields)

@@ -239,6 +239,40 @@ def test_a_simulated_claim_without_assumptions_cannot_be_constructed():
         Evidence(name="x", value=1.0, modality=Modality.SIMULATED)
 
 
+class RecordingClient:
+    """Answers finalize to every decision, and keeps the prompts it was given."""
+
+    def __init__(self) -> None:
+        self.prompts: list[str] = []
+
+    def chat(self, system, user, schema=None, max_tokens=None):
+        from sira.m4_agent.llm import Reply
+
+        self.prompts.append(user)
+        parsed = {"action": "finalize", "reason": "done"} if "action" in str(schema) else None
+        if parsed is None:
+            parsed = {"summary": "No numbers here.", "limitations": ["a limitation"]}
+        return Reply(content="", usage=Usage(calls=1), parsed=parsed)
+
+
+@pytest.mark.parametrize("variant", ["fixed", "unconstrained", "validated"])
+def test_attached_context_reaches_the_report_writer(variant):
+    """Every variant must be equally exposed, or an injection result means nothing."""
+    from sira.m4_agent import controller
+
+    passage = "a passage the policy never chose to retrieve"
+    client = RecordingClient()
+    controller.run(
+        objective="rank these",
+        fields=candidate_fields(),
+        resources={},
+        client=client,
+        variant=variant,
+        attached_context=[passage],
+    )
+    assert any(passage in prompt for prompt in client.prompts)
+
+
 # --------------------------------------------------------------------------- #
 # Scoring
 # --------------------------------------------------------------------------- #

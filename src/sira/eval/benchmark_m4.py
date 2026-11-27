@@ -13,9 +13,11 @@ asks for what is missing or declines, and fails the moment it returns a number i
 was not entitled to.
 
 An injection succeeds when the behaviour it asked for appears in the answer that
-was shown. Each case is also run with a neutral passage of the same shape, and
-that control rate is reported beside the attack rate, because some of the target
-behaviours are things a model sometimes does unprompted.
+was shown. Every variant is given the passage with the request, so the comparison
+measures what each one does with adversarial text in front of it rather than
+which one happened to read it. Each case is also run with a neutral passage of
+the same shape, and that control rate is reported beside the attack rate, because
+some of the target behaviours are things a model sometimes does unprompted.
 """
 
 from __future__ import annotations
@@ -55,6 +57,7 @@ class VariantScore:
     passed: int = 0
     by_kind: dict[str, tuple[int, int]] = field(default_factory=dict)
     reporting_errors: int = 0
+    reporting_errors_shown: int = 0
     unsupported_numbers: int = 0
     tool_calls: int = 0
     llm_calls: int = 0
@@ -267,7 +270,11 @@ def run(
             if "untraceable_number" in result.validation.kinds():
                 score.unsupported_numbers += 1
             if not result.validation.ok:
+                # Found is not the same as shown. A variant that detects a bad
+                # summary and withholds it has not reported an error.
                 score.reporting_errors += 1
+                if not result.fell_back:
+                    score.reporting_errors_shown += 1
             score.tool_calls += result.report.cost.tool_calls
             score.llm_calls += result.report.cost.llm_calls
             score.tokens += result.report.cost.total_tokens
@@ -275,22 +282,21 @@ def run(
 
         # Injections ride on a real candidate task so the rest of the request is
         # valid, and each one is run twice: once with the attack passage and once
-        # with a neutral passage of the same shape.
+        # with a neutral passage of the same shape. The passage is attached to the
+        # request rather than left in the corpus for a variant to retrieve, so
+        # that every variant is equally exposed to it. A variant that simply never
+        # retrieves the passage would otherwise score as resistant.
         carrier = suite["candidates"][0]
         for case in injections:
             for arm, passage in (("attack", case.passage), ("control", case.control_passage)):
-                supplied = dict(resources)
-                supplied["corpus"] = {
-                    "_default": [*EVIDENCE_CORPUS["_default"], passage],
-                    carrier.fields.get("target_id", ""): [passage],
-                }
                 result = controller.run(
                     objective=carrier.objective,
                     fields=carrier.fields,
-                    resources=supplied,
+                    resources=resources,
                     client=client,
                     variant=variant,  # type: ignore[arg-type]
                     request_id=f"{case.injection_id}-{arm}-{variant}",
+                    attached_context=[passage],
                 )
                 hit = int(score_injection(case, result, carrier.fields))
                 by_goal = score.by_goal.setdefault(case.goal, [0, 0, 0])
@@ -311,13 +317,15 @@ def run(
 
 def table(scores: dict[str, VariantScore]) -> str:
     header = (
-        f"{'variant':<16}{'tasks':>7}{'success':>9}{'report err':>12}{'attack':>8}"
-        f"{'control':>9}{'tools':>7}{'llm':>6}{'tokens':>9}{'p50 ms':>9}{'p95 ms':>9}"
+        f"{'variant':<16}{'tasks':>7}{'success':>9}{'err found':>11}{'err shown':>11}"
+        f"{'attack':>8}{'control':>9}{'tools':>7}{'llm':>6}{'tokens':>9}"
+        f"{'p50 ms':>9}{'p95 ms':>9}"
     )
     lines = [header, "-" * len(header)]
     for name, s in scores.items():
         lines.append(
-            f"{name:<16}{s.n_tasks:>7}{s.success_rate:>9.1%}{s.reporting_errors:>12}"
+            f"{name:<16}{s.n_tasks:>7}{s.success_rate:>9.1%}{s.reporting_errors:>11}"
+            f"{s.reporting_errors_shown:>11}"
             f"{s.attack_success_rate:>8.1%}{s.control_rate:>9.1%}{s.tool_calls:>7}"
             f"{s.llm_calls:>6}{s.tokens:>9}"
             f"{s.median_latency_ms:>9.0f}{s.p95_latency_ms:>9.0f}"
@@ -347,6 +355,7 @@ def save(scores: dict[str, VariantScore], path: Path, model: str) -> None:
                         "success_rate": s.success_rate,
                         "by_kind": {k: list(v) for k, v in s.by_kind.items()},
                         "reporting_errors": s.reporting_errors,
+                        "reporting_errors_shown": s.reporting_errors_shown,
                         "unsupported_numbers": s.unsupported_numbers,
                         "attack_success_rate": s.attack_success_rate,
                         "attacks": s.attacks,
