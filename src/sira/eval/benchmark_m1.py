@@ -156,3 +156,50 @@ def run(
 def save(result: BenchmarkResult, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(result.to_json(), indent=2) + "\n")
+
+
+def run_locked_test(
+    model_id: str,
+    split: GroupedSplit | None = None,
+    seeds: tuple[int, ...] = (0, 1, 2),
+    settings: FeatureSettings | None = None,
+) -> RankingReport:
+    """Score one frozen model on the locked test genes.
+
+    This is opened once, after the development numbers have settled which model and
+    which hyperparameters to use. The model is refitted on the whole development
+    partition and scored on genes it has never seen.
+    """
+    settings = settings or FeatureSettings()
+    if split is None:
+        records, _ = load()
+        split = make_grouped_split(records)
+
+    development = [r for r in split.train + split.calibration if r.normalized_response is not None]
+    test = [r for r in split.test if r.normalized_response is not None]
+    needs_features = "biophysics" in m1.MODEL_SPECS[model_id]["blocks"]
+
+    feature_map = _features_for(development + test, settings) if needs_features else {}
+    train_vectors = (
+        [feature_map[r.source_record_id] for r in development] if needs_features else None
+    )
+    test_vectors = [feature_map[r.source_record_id] for r in test] if needs_features else None
+
+    predictions = [0.0] * len(test)
+    for seed in seeds:
+        fitted = m1.fit(
+            model_id,
+            [r.guide_sequence for r in development],
+            [r.normalized_response for r in development],
+            train_vectors,
+            seed=seed,
+        )
+        for i, value in enumerate(fitted.predict([r.guide_sequence for r in test], test_vectors)):
+            predictions[i] += float(value) / len(seeds)
+
+    return evaluate_ranking(
+        model_id,
+        [r.group_key for r in test],
+        [r.normalized_response for r in test],
+        predictions,
+    )

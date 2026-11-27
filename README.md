@@ -102,6 +102,26 @@ being paid for by 24 genes of training signal.
 The constant predictor has no ordering inside a gene, so no correlation is reported for
 it. Its error is the number the other models have to beat, and all of them do.
 
+## RQ1 on the locked test genes
+
+The development numbers settled the choice: the linear model with the biophysical
+block. That choice was frozen and the locked test genes were opened once, with the
+model refitted on the whole development partition and scored on six genes it had never
+seen.
+
+```
+model             genes  records   spearman              95% CI      MAE  top3 regret
+ridge_seq             6      430      0.660    [+0.618, +0.701]    0.107        0.093
+ridge_seq_bio         6      430      0.684    [+0.657, +0.711]    0.106        0.085
+
+biophysics effect   +0.0236   [+0.0004, +0.0473]   over 6 genes
+```
+
+The test result agrees with development in direction and in size, 0.024 against 0.018.
+The interval only just excludes zero, because six genes is a small number of independent
+groups, and the effect should be read as small and consistent rather than as firmly
+established.
+
 ## What the delivery data supports, and how the plan changed
 
 The proposal set a feasibility threshold of thirty traces with at least twelve ordered

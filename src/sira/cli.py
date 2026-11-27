@@ -83,6 +83,55 @@ def _cmd_bench_m3(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_test_m1(args: argparse.Namespace) -> int:
+    from sira.eval import benchmark_m1
+    from sira.paths import RUNS_DIR
+
+    ensure_dirs()
+    print("opening the locked test genes for the frozen model choice\n")
+    rows = {}
+    for model_id in args.models:
+        report = benchmark_m1.run_locked_test(model_id)
+        rows[model_id] = report
+        row = report.as_row()
+        ci = f"[{row['spearman_ci_low']:+.3f}, {row['spearman_ci_high']:+.3f}]"
+        print(
+            f"{model_id:<16} genes={row['groups_scored']} records={row['records']} "
+            f"spearman={row['macro_spearman']:.3f} {ci} "
+            f"MAE={row['macro_mae']:.3f} top3regret={row['macro_top3_regret']:.3f}"
+        )
+    if len(rows) == 2:
+        first, second = args.models
+        cmp = benchmark_m1.paired_difference(rows[second].spearman, rows[first].spearman)
+        print(
+            f"\n{second} minus {first}: {cmp['difference']:+.4f} "
+            f"[{cmp['ci_low']:+.4f}, {cmp['ci_high']:+.4f}] over {cmp['n_groups']} genes"
+        )
+    print(f"\nwritten to {RUNS_DIR / 'm1_locked_test.json'}")
+    return 0
+
+
+def _cmd_bench_m4(args: argparse.Namespace) -> int:
+    from sira.eval import benchmark_m4
+    from sira.m4_agent.llm import LLMClient
+    from sira.paths import RUNS_DIR
+
+    ensure_dirs()
+    client = LLMClient()
+    if not client.available():
+        print(
+            f"no model endpoint at {client.base_url}.\n"
+            "Set SIRA_LLM_BASE_URL and SIRA_LLM_MODEL, or open a tunnel to the server."
+        )
+        return 1
+    scores = benchmark_m4.run(client=client, limit=args.limit)
+    print(benchmark_m4.table(scores))
+    out = RUNS_DIR / "m4_agent.json"
+    benchmark_m4.save(scores, out, model=client.model)
+    print(f"\nwritten to {out}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="sira")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -117,6 +166,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     p_m3.add_argument("--no-chronos", action="store_true", help="skip the pretrained model")
     p_m3.set_defaults(func=_cmd_bench_m3)
+
+    p_test = sub.add_parser("test-m1", help="open the locked test genes for a frozen model")
+    p_test.add_argument("--models", nargs="+", default=["ridge_seq", "ridge_seq_bio"])
+    p_test.set_defaults(func=_cmd_test_m1)
+
+    p_m4 = sub.add_parser("bench-m4", help="compare the three controller variants")
+    p_m4.add_argument("--limit", type=int, default=None, help="use only the first N tasks")
+    p_m4.set_defaults(func=_cmd_bench_m4)
 
     args = parser.parse_args(argv)
     return args.func(args)
