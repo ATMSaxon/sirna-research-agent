@@ -132,6 +132,18 @@ def _cmd_bench_m4(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_figures(args: argparse.Namespace) -> int:
+    from sira.eval import figures
+
+    drawn = figures.draw_all()
+    if not drawn:
+        print("no run files were found; run the benchmarks first")
+        return 1
+    for path in drawn:
+        print(path)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="sira")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -174,6 +186,9 @@ def main(argv: list[str] | None = None) -> int:
     p_m4 = sub.add_parser("bench-m4", help="compare the three controller variants")
     p_m4.add_argument("--limit", type=int, default=None, help="use only the first N tasks")
     p_m4.set_defaults(func=_cmd_bench_m4)
+
+    p_fig = sub.add_parser("figures", help="draw the result figures from the saved run files")
+    p_fig.set_defaults(func=_cmd_figures)
 
     args = parser.parse_args(argv)
     return args.func(args)

@@ -14,6 +14,7 @@ exist, and the injection results below are about which allowed action it picks.
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import time
@@ -21,6 +22,8 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from typing import Any
+
+TRANSPORT_ERRORS = (OSError, http.client.HTTPException, json.JSONDecodeError)
 
 DEFAULT_BASE_URL = os.environ.get("SIRA_LLM_BASE_URL", "http://127.0.0.1:18158/v1")
 DEFAULT_MODEL = os.environ.get("SIRA_LLM_MODEL", "qwen3-8b")
@@ -61,6 +64,11 @@ class LLMClient:
     temperature: float = 0.0
     max_tokens: int = 400
     timeout: float = 120.0
+    # The endpoint is reached over a forwarded port, which can drop a connection
+    # part way through a benchmark of several hundred requests. A dropped request
+    # is retried so that one reset does not discard the whole run.
+    retries: int = 3
+    retry_delay: float = 5.0
     usage: Usage = field(default_factory=Usage)
 
     def available(self) -> bool:
@@ -107,14 +115,30 @@ class LLMClient:
             headers={"Content-Type": "application/json"},
         )
         started = time.perf_counter()
-        try:
-            with urllib.request.urlopen(request, timeout=self.timeout) as response:  # noqa: S310
-                data = json.loads(response.read())
-        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+        data = None
+        failure = ""
+        for attempt in range(self.retries):
+            try:
+                with urllib.request.urlopen(  # noqa: S310
+                    request, timeout=self.timeout
+                ) as response:
+                    data = json.loads(response.read())
+                break
+            except urllib.error.HTTPError as exc:
+                # The server answered and refused. Repeating the same request
+                # would get the same refusal, so it is reported as it stands.
+                failure = f"HTTP {exc.code}: {exc.reason}"
+                break
+            except TRANSPORT_ERRORS as exc:
+                failure = f"{type(exc).__name__}: {exc}"
+                if attempt + 1 < self.retries:
+                    time.sleep(self.retry_delay)
+
+        if data is None:
             elapsed = (time.perf_counter() - started) * 1000
             usage = Usage(calls=1, latency_ms=elapsed)
             self.usage.add(usage)
-            return Reply(content="", usage=usage, error=f"{type(exc).__name__}: {exc}")
+            return Reply(content="", usage=usage, error=failure)
 
         elapsed = (time.perf_counter() - started) * 1000
         counts = data.get("usage") or {}
