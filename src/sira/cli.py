@@ -33,6 +33,23 @@ def _cmd_audit(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_bench_m1(args: argparse.Namespace) -> int:
+    from sira.eval import benchmark_m1
+    from sira.paths import RUNS_DIR
+
+    ensure_dirs()
+    result = benchmark_m1.run(seeds=tuple(range(args.seeds)))
+    print(
+        f"development: {result.n_development_records} records,"
+        f" {result.n_development_genes} genes, seeds {result.seeds}\n"
+    )
+    print(result.table())
+    out = RUNS_DIR / "m1_development.json"
+    benchmark_m1.save(result, out)
+    print(f"\nwritten to {out}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="sira")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -46,6 +63,12 @@ def main(argv: list[str] | None = None) -> int:
         "--keep-unassigned", action="store_true", help="retain records with no gene label"
     )
     p_audit.set_defaults(func=_cmd_audit)
+
+    p_bench = sub.add_parser(
+        "bench-m1", help="cross validate the efficacy models on the development genes"
+    )
+    p_bench.add_argument("--seeds", type=int, default=3, help="number of seeds to average")
+    p_bench.set_defaults(func=_cmd_bench_m1)
 
     args = parser.parse_args(argv)
     return args.func(args)

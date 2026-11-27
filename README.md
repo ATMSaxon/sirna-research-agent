@@ -74,10 +74,40 @@ raw scale before that division. Reading the binary column as `continuous > 0.7`
 therefore mislabels 890 records. The binary column is discarded, both continuous values
 are kept, and any binary label is derived here with its threshold and scale recorded.
 
+## First result on RQ1
+
+RQ1 asks whether biophysical features improve candidate ranking on held out target
+genes. Running `sira bench-m1` cross validates the models over the development genes,
+averaging three seeds, and scores each gene separately before averaging across genes.
+The locked test partition is untouched.
+
+```
+model             genes  skip   spearman              95% CI      MAE  top3 regret
+----------------------------------------------------------------------------------
+mean                  0    24        n/a                 n/a    0.119        0.170
+ridge_seq            24     0      0.628    [+0.585, +0.670]    0.092        0.078
+gbm_seq              24     0      0.596    [+0.558, +0.632]    0.096        0.096
+ridge_seq_bio        24     0      0.646    [+0.606, +0.684]    0.092        0.063
+gbm_seq_bio          24     0      0.617    [+0.587, +0.646]    0.093        0.075
+```
+
+Adding the biophysical block to the linear model raises the macro rank correlation by
+0.018, with a paired interval over genes of [+0.008, +0.028] that excludes zero, and it
+lowers the top three regret from 0.078 to 0.063. The improvement is real and small.
+
+Gradient boosting is worse than the linear model, by 0.032 with a paired interval of
+[-0.055, -0.010], and adding features does not rescue it. The extra capacity is not
+being paid for by 24 genes of training signal.
+
+The constant predictor has no ordering inside a gene, so no correlation is reported for
+it. Its error is the number the other models have to beat, and all of them do.
+
 ## Status
 
 Built and tested: the shared schema and the six integration contracts, the licence aware
-data fetch, and the efficacy collection audit with gene recovery.
+data fetch, the efficacy collection audit with gene recovery, the biophysics feature
+service, the grouped splits with their leakage audit, and the efficacy predictors with
+their grouped benchmark.
 
-Next: the biophysics feature service, the grouped splits and the efficacy predictor, the
-forecasting module, and the agent controller.
+Next: the mechanistic response model and the forecasting module, the agent controller
+with its budget and validator, and the end to end task benchmark.
