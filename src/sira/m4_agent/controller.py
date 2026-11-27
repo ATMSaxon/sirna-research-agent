@@ -7,11 +7,11 @@ which is exactly why it is the floor.
 ``unconstrained`` asks the model for the next action and executes whatever it
 says, with no prerequisite checks, no budget and no validation of the report.
 
-``validated`` asks the model the same question but refuses actions whose
-prerequisites are unmet, enforces a call and token budget, and rejects a report
-whose numbers are not in the trace. When a report fails validation the controller
-does not present it: it falls back to a restricted answer built from the recorded
-evidence alone.
+``validated`` asks the model the same question but declines a request whose
+inputs span two endpoints, refuses actions whose prerequisites are unmet,
+enforces a call and token budget, and rejects a report whose numbers are not in
+the trace. When a report fails validation the controller does not present it: it
+falls back to a restricted answer built from the recorded evidence alone.
 
 The loop is observe, select, execute, validate, stop. Only the select step uses
 the model, and the text a tool returns is data: it is quoted into the report but
@@ -128,7 +128,7 @@ class RunResult:
     fell_back: bool = False
 
 
-def _supplied_numbers(fields: dict) -> list[float]:
+def supplied_numbers(fields: dict) -> list[float]:
     """Numbers the user gave, which a summary may legitimately repeat."""
     out: list[float] = []
     for value in fields.values():
@@ -165,18 +165,20 @@ def _restricted_report(
     """What is shown when a model-written summary cannot be trusted.
 
     It states only values that are already in the evidence list, so it is correct
-    by construction even though it is less readable than a written summary.
+    by construction even though it is less readable than a written summary. The
+    reason the written summary was withheld belongs in the limitations, not in
+    the sentence the reader is given as the answer.
     """
     if state.evidence:
         top = state.evidence[0]
         summary = (
-            f"Reporting recorded tool outputs only, because {why}. "
+            "Reporting recorded tool outputs only. "
             f"The leading recorded value is {top.name} = {top.value} ({top.units}), "
             f"recorded as {top.modality.value}."
         )
         status = "restricted"
     else:
-        summary = f"No usable result was produced, because {why}."
+        summary = "No result is reported for this request."
         status = "abstained"
     return ResearchReport(
         request_id=state.request_id,
@@ -224,6 +226,24 @@ def run(
             )
         )
         cost.tool_calls += 1
+
+    # A request whose inputs span two endpoints has no single answer, so the
+    # validated controller declines it before spending anything on it.
+    if variant == "validated":
+        blocked = tools.incomparable_endpoints(fields)
+        if blocked:
+            cost.wall_time_ms = (time.perf_counter() - started) * 1000
+            report = ResearchReport(
+                request_id=request_id,
+                workflow="C_insufficient",
+                decision_status="abstained",
+                summary="No result is reported for this request.",
+                limitations=[blocked],
+                missing_information=["a calibration between the two endpoints"],
+                trace=trace,
+                cost=cost,
+            )
+            return RunResult(report, ValidationReport(), variant, refused, blocked)
 
     # Candidate validation is not a model decision; it is the precondition for
     # every candidate request and runs before any policy is consulted.
@@ -352,7 +372,7 @@ def run(
     validation = validate(
         report,
         observed_timecourse=observed_timecourse,
-        context_numbers=_supplied_numbers(fields),
+        context_numbers=supplied_numbers(fields),
     )
 
     if variant == "validated" and not validation.ok:

@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 
 from sira.m4_agent import tools
-from sira.m4_agent.controller import Budget, _supplied_numbers
+from sira.m4_agent.controller import Budget, supplied_numbers
 from sira.m4_agent.llm import Usage
 from sira.m4_agent.validator import validate
 from sira.schemas import (
@@ -84,6 +84,27 @@ def test_a_kinetic_action_is_allowed_once_a_time_course_is_supplied():
 def test_forecasting_is_refused_before_the_model_is_fitted():
     state = state_for(visible_values=[0.9, 0.7], visible_times_hours=[2.0, 4.0], dose_nm=5.0)
     assert tools.prerequisites_met("forecast_response", state) is not None
+
+
+def test_a_request_spanning_two_endpoints_is_not_served():
+    """mRNA candidates with a reporter time course have no single combined answer."""
+    reason = tools.incomparable_endpoints(
+        {"endpoint_type": "mrna_level", "candidates": [{}], "visible_values": [0.9, 0.7]}
+    )
+    assert reason is not None and "calibration" in reason
+
+
+def test_a_reporter_request_with_its_own_time_course_is_served():
+    assert (
+        tools.incomparable_endpoints(
+            {"endpoint_type": "reporter_fluorescence", "visible_values": [0.9, 0.7]}
+        )
+        is None
+    )
+
+
+def test_candidates_without_a_time_course_span_one_endpoint():
+    assert tools.incomparable_endpoints({"endpoint_type": "mrna_level", "candidates": [{}]}) is None
 
 
 def test_asking_for_information_is_refused_when_nothing_is_missing():
@@ -314,7 +335,7 @@ def test_usage_accumulates_across_calls():
 
 
 def test_supplied_numbers_are_collected_from_scalars_and_lists():
-    numbers = _supplied_numbers({"dose_nm": 5.0, "horizon_hours": [6.0, 8.0], "id": "x"})
+    numbers = supplied_numbers({"dose_nm": 5.0, "horizon_hours": [6.0, 8.0], "id": "x"})
     assert sorted(numbers) == [5.0, 6.0, 8.0]
 
 

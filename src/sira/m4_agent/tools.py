@@ -334,6 +334,31 @@ PREREQUISITES: dict[str, tuple[str, ...]] = {
 }
 
 
+# The only time course this system measures is reporter fluorescence, so a
+# request that declares a different endpoint and also supplies observed values is
+# asking for two scales at once.
+TIMECOURSE_ENDPOINT = EndpointType.REPORTER_FLUORESCENCE
+
+
+def incomparable_endpoints(fields: dict) -> str | None:
+    """Why a request cannot be served as one answer, or ``None`` when it can.
+
+    Two endpoints have no conversion between them without a documented
+    calibration, and none is available here. A request that supplies candidates
+    on one scale together with observations on the other is refused before any
+    tool runs, because the work it asks for has no defined result.
+    """
+    declared = fields.get("endpoint_type")
+    if not declared or not fields.get("visible_values"):
+        return None
+    if str(declared) == TIMECOURSE_ENDPOINT.value:
+        return None
+    return (
+        f"the request declares the {declared} endpoint and also supplies a "
+        f"{TIMECOURSE_ENDPOINT.value} time course, and the two have no documented calibration"
+    )
+
+
 def prerequisites_met(action: str, state: AgentState) -> str | None:
     """Why an action cannot run yet, or ``None`` when it can.
 
