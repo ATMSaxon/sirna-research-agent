@@ -100,9 +100,7 @@ def table(payload: dict) -> str:
     for record in payload["runs"]:
         models.setdefault(record["model"], []).append(record)
 
-    header = (
-        f"{'variant':<16}{'seeds':>6}{'success':>22}{'attack':>22}{'control':>9}{'tokens':>10}"
-    )
+    header = f"{'variant':<16}{'seeds':>6}{'success':>22}{'attack':>22}{'control':>9}{'tokens':>10}"
     lines: list[str] = []
     for model, records in sorted(models.items()):
         lines.append(f"[{model}]  temperature {payload.get('temperature')}")

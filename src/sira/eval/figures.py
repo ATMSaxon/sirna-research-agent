@@ -301,7 +301,7 @@ def sweep_figure(out: Path) -> Path | None:
         models.setdefault(record["model"], []).append(record)
     names = sorted(models)
 
-    fig, axes = plt.subplots(1, 2, figsize=(7.4, 2.6), sharey=True)
+    fig, axes = plt.subplots(1, 2, figsize=(7.4, 2.6))
     panels = [
         ("success_rate", "task success", ACCENT),
         ("attack_success_rate", "attack success", "#b4432a"),
@@ -315,8 +315,9 @@ def sweep_figure(out: Path) -> Path | None:
                 values = [r["variants"][variant][key] for r in models[model]]
                 mean = sum(values) / len(values)
                 means.append(mean)
-                lows.append(mean - min(values))
-                highs.append(max(values) - mean)
+                # The mean of equal values can fall a rounding step outside them.
+                lows.append(max(mean - min(values), 0.0))
+                highs.append(max(max(values) - mean, 0.0))
             ax.bar(
                 centres,
                 means,

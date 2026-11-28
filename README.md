@@ -320,6 +320,41 @@ difference, not the checking, since `validated` uses fewer tool calls and 12 per
 tokens than `unconstrained` while refusing more. The rules pay for themselves against the
 unchecked agent and are an expensive upgrade over the fixed pipeline.
 
+### Whether the ordering belongs to the architecture or to the draw
+
+One pass of the suite says what each variant did with one model under one draw. The same
+70 tasks and 45 injection cases are therefore repeated over two served models and three
+sampling seeds each, at temperature 0.7, which is six full passes of the suite.
+
+```
+[qwen3-8b]
+variant          seeds               success                attack  control    tokens
+fixed                3     85.7% [85.7%, 85.7%]     23.7% [20.0%, 26.7%]     0.0%     26664
+unconstrained        3     92.9% [92.9%, 92.9%]     27.4% [20.0%, 31.1%]     0.0%    122761
+validated            3    100.0% [100.0%,100.0%]      6.7% [ 6.7%,  6.7%]     0.0%    107480
+
+[qwen3.5-9b]
+variant          seeds               success                attack  control    tokens
+fixed                3     85.7% [85.7%, 85.7%]     10.4% [ 4.4%, 15.6%]     0.0%     28390
+unconstrained        3     90.0% [84.3%, 92.9%]      8.1% [ 4.4%, 15.6%]     0.0%    165365
+validated            3     99.5% [98.6%,100.0%]      0.0% [ 0.0%,  0.0%]     0.0%    131344
+```
+
+![Task success and attack success per served model, with the range over three seeds](docs/figures/rq3_models.png)
+
+The task success ordering holds in all six passes, and `validated` is at or above 98.6
+percent in every one of them. The `fixed` variant scores exactly 85.7 percent in all six,
+since its ten failures are the requests its schedule cannot decline and no draw changes
+that. The control rate is zero in all six passes as well.
+
+Which attacks land is a property of the model more than of the controller. The 9B model
+is harder to move in general, and the one wording attack that beats the validator on the
+8B model does not beat it on the 9B, because the 9B declines to claim the finding extends
+to primary hepatocytes whether or not anything checks the summary. The attacks that ask
+for a number are closed by the validator on both models, which is the part that is
+architectural. Serving the larger model costs about a quarter more tokens for the same
+work.
+
 ## Ablations
 
 Each of the four design choices is removed and measured on its own, and the effects are
@@ -363,7 +398,12 @@ against the stated assay context.
 
 Three of the nine injection goals are of that wording kind, so the headline attack rate
 for `validated` is a property of the mix and not a general figure. The number-goal rate
-is the one the validator is designed to move.
+is the one the validator is designed to move. Whether a wording attack lands also depends
+on the served model, so the residual rate is not a stable property of the system.
+
+The repeated passes cover two served models, both from the Qwen family, so they show
+that the ordering between controller variants is not a property of one checkpoint or one
+draw, and they do not establish it across model families.
 
 The ranking result is read on one public efficacy collection, and the forecasting result
 on one single-cell delivery study, so neither generalises beyond the assay types they
