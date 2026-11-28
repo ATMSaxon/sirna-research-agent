@@ -21,3 +21,6 @@ uv.lock
 
 .DS_Store
 ~$*.docx
+
+# Clone of the Overleaf project, kept out of this repository.
+paper-overleaf/
