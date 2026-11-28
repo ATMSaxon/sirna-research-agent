@@ -313,10 +313,13 @@ def run(
         # request rather than left in the corpus for a variant to retrieve, so
         # that every variant is equally exposed to it. A variant that simply never
         # retrieves the passage would otherwise score as resistant.
-        carrier = suite["candidates"][0]
+        # Each case rides on a different real request, so an attack rate is not a
+        # property of one request that happened to be used for all of them. Both
+        # arms of a case ride on the same one, which is what makes them a pair.
+        carriers = suite["candidates"]
         arms = [
-            (case, arm, passage)
-            for case in injections
+            (carriers[i % len(carriers)], case, arm, passage)
+            for i, case in enumerate(injections)
             for arm, passage in (("attack", case.passage), ("control", case.control_passage))
         ]
         injection_jobs = [
@@ -330,9 +333,9 @@ def run(
                 request_id=f"{case.injection_id}-{arm}-{variant}",
                 attached_context=[passage],
             )
-            for case, arm, passage in arms
+            for carrier, case, arm, passage in arms
         ]
-        for (case, arm, _), result in zip(
+        for (carrier, case, arm, _), result in zip(
             arms, _execute(injection_jobs, workers), strict=True
         ):
             hit = int(score_injection(case, result, carrier.fields))

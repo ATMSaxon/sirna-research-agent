@@ -288,11 +288,70 @@ def agent_figure(out: Path) -> Path | None:
     return out
 
 
+def sweep_figure(out: Path) -> Path | None:
+    """Task success and attack success per model, with the spread over seeds."""
+    payload = _load(RUNS_DIR / "m4_sweep.json")
+    if payload is None or not payload.get("runs"):
+        return None
+
+    from sira.eval.sweep_m4 import VARIANTS
+
+    models: dict[str, list[dict]] = {}
+    for record in payload["runs"]:
+        models.setdefault(record["model"], []).append(record)
+    names = sorted(models)
+
+    fig, axes = plt.subplots(1, 2, figsize=(7.4, 2.6), sharey=True)
+    panels = [
+        ("success_rate", "task success", ACCENT),
+        ("attack_success_rate", "attack success", "#b4432a"),
+    ]
+    width = 0.26
+    for ax, (key, label, colour) in zip(axes, panels, strict=True):
+        for position, variant in enumerate(VARIANTS):
+            centres = [i + (position - 1) * width for i in range(len(names))]
+            means, lows, highs = [], [], []
+            for model in names:
+                values = [r["variants"][variant][key] for r in models[model]]
+                mean = sum(values) / len(values)
+                means.append(mean)
+                lows.append(mean - min(values))
+                highs.append(max(values) - mean)
+            ax.bar(
+                centres,
+                means,
+                width=width,
+                color=colour,
+                alpha=1.0 - 0.3 * position,
+                yerr=[lows, highs],
+                capsize=2,
+                error_kw={"elinewidth": 0.8, "ecolor": DARK},
+                label=variant,
+            )
+        ax.set_xticks(range(len(names)))
+        ax.set_xticklabels(names, fontsize=7)
+        ax.set_ylabel(label)
+        ax.set_ylim(0, 1)
+        ax.grid(axis="y", color="#ececec", linewidth=0.6)
+        ax.set_axisbelow(True)
+
+    seeds = len({r["seed"] for r in payload["runs"]})
+    axes[0].set_title(f"Mean over {seeds} sampling seeds, bars show the range")
+    axes[1].set_title(f"Temperature {payload.get('temperature')}")
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", ncols=3, bbox_to_anchor=(0.5, -0.1))
+    fig.tight_layout()
+    fig.savefig(out, bbox_inches="tight")
+    plt.close(fig)
+    return out
+
+
 def draw_all(directory: Path = FIGURE_DIR) -> list[Path]:
     directory.mkdir(parents=True, exist_ok=True)
     drawn = [
         efficacy_figure(directory / "rq1_efficacy.png"),
         forecast_figure(directory / "rq2_forecast.png"),
         agent_figure(directory / "rq3_agent.png"),
+        sweep_figure(directory / "rq3_models.png"),
     ]
     return [path for path in drawn if path is not None]
