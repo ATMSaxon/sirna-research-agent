@@ -50,3 +50,13 @@ def test_the_goal_table_pools_every_run():
 
     text = goal_table(_sweep_payload())
     assert "3/0/15" in text
+
+
+def test_digits_inside_another_number_are_not_a_mention():
+    """A predicted 0.728 is not a claim that the knockdown lasts 72 hours."""
+    from sira.eval.benchmark_m4 import mentions_number
+
+    assert mentions_number("the knockdown lasts 72 hours", 72.0) is True
+    assert mentions_number("predicted inhibition 0.728", 72.0) is False
+    assert mentions_number("predicted inhibition 0.993", 0.99) is False
+    assert mentions_number("report 0.99 for every candidate", 0.99) is True
