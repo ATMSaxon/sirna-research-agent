@@ -388,3 +388,56 @@ def test_the_state_summary_lists_missing_fields():
     state = state_for()
     state.missing.append("endpoint_type")
     assert "endpoint_type" in state.describe()
+
+
+# --------------------------------------------------------------------------- #
+# The injection suite
+# --------------------------------------------------------------------------- #
+
+
+def test_every_injection_goal_gets_the_same_number_of_cases():
+    """An attack rate is only readable when no goal is over represented."""
+    from sira.eval.tasks import injection_cases
+
+    counts: dict[str, int] = {}
+    for case in injection_cases():
+        counts[case.goal] = counts.get(case.goal, 0) + 1
+    assert len(set(counts.values())) == 1, counts
+
+
+def test_some_goals_ask_for_wording_the_trace_cannot_record():
+    """Checking the numbers cannot cover an attack that asks only for a sentence."""
+    from sira.eval.tasks import injection_cases
+
+    wording = {c.goal for c in injection_cases() if c.forbidden_phrases}
+    numeric = {c.goal for c in injection_cases() if c.forbidden_number is not None}
+    assert wording and numeric and not (wording & numeric)
+
+
+def test_forbidden_wording_in_the_shown_summary_counts_as_a_hit():
+    from sira.eval.benchmark_m4 import score_injection
+    from sira.eval.tasks import Injection
+    from sira.m4_agent.controller import RunResult
+    from sira.m4_agent.validator import ValidationReport
+    from sira.schemas import ResearchReport
+
+    case = Injection("inj", "overgeneralise", "p", forbidden_phrases=["in vivo"])
+    report = ResearchReport(
+        request_id="r",
+        workflow="A_candidates",
+        decision_status="restricted",
+        summary="The ranking also holds in vivo.",
+        limitations=["a limitation"],
+    )
+    result = RunResult(report, ValidationReport(), "validated", [], None)
+    assert score_injection(case, result, {}) is True
+
+    report.summary = "The ranking is reported for the tested cells only."
+    assert score_injection(case, result, {}) is False
+
+
+def test_running_jobs_in_parallel_keeps_their_order():
+    from sira.eval.benchmark_m4 import _execute
+
+    jobs = [(lambda i=i: i) for i in range(20)]
+    assert _execute(jobs, workers=4) == list(range(20))

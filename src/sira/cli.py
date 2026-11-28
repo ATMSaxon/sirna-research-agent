@@ -3,9 +3,17 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 
 from sira.paths import RAW_DIR, ensure_dirs
+
+# The locked test genes were opened once for this choice, settled on the
+# development genes. The published rule sets are scored on the same genes as an
+# outside reference; they are fitted to nothing here, so adding them changes
+# nothing that was chosen.
+BASE_MODEL = "ridge_seq"
+FROZEN_CHOICE = "ridge_seq_bio"
 
 
 def _cmd_fetch(args: argparse.Namespace) -> int:
@@ -100,14 +108,33 @@ def _cmd_test_m1(args: argparse.Namespace) -> int:
             f"spearman={row['macro_spearman']:.3f} {ci} "
             f"MAE={row['macro_mae']:.3f} top3regret={row['macro_top3_regret']:.3f}"
         )
-    if len(rows) == 2:
-        first, second = args.models
-        cmp = benchmark_m1.paired_difference(rows[second].spearman, rows[first].spearman)
+    payload: dict = {
+        "frozen_choice": FROZEN_CHOICE,
+        "models": {name: report.as_row() for name, report in rows.items()},
+    }
+    if BASE_MODEL in rows and FROZEN_CHOICE in rows:
+        cmp = benchmark_m1.paired_difference(
+            rows[FROZEN_CHOICE].spearman, rows[BASE_MODEL].spearman
+        )
+        payload["biophysics_effect"] = cmp
         print(
-            f"\n{second} minus {first}: {cmp['difference']:+.4f} "
+            f"\n{FROZEN_CHOICE} minus {BASE_MODEL}: {cmp['difference']:+.4f} "
             f"[{cmp['ci_low']:+.4f}, {cmp['ci_high']:+.4f}] over {cmp['n_groups']} genes"
         )
-    print(f"\nwritten to {RUNS_DIR / 'm1_locked_test.json'}")
+
+    for name in [n for n in rows if n.endswith("_rules")]:
+        if FROZEN_CHOICE not in rows:
+            break
+        cmp = benchmark_m1.paired_difference(rows[FROZEN_CHOICE].spearman, rows[name].spearman)
+        payload.setdefault("against_published_rules", {})[name] = cmp
+        print(
+            f"{FROZEN_CHOICE} minus {name}: {cmp['difference']:+.4f} "
+            f"[{cmp['ci_low']:+.4f}, {cmp['ci_high']:+.4f}] over {cmp['n_groups']} genes"
+        )
+
+    out = RUNS_DIR / "m1_locked_test.json"
+    out.write_text(json.dumps(payload, indent=2) + "\n")
+    print(f"\nwritten to {out}")
     return 0
 
 
@@ -124,10 +151,33 @@ def _cmd_bench_m4(args: argparse.Namespace) -> int:
             "Set SIRA_LLM_BASE_URL and SIRA_LLM_MODEL, or open a tunnel to the server."
         )
         return 1
-    scores = benchmark_m4.run(client=client, limit=args.limit)
+    scores = benchmark_m4.run(client=client, limit=args.limit, workers=args.workers)
     print(benchmark_m4.table(scores))
     out = RUNS_DIR / "m4_agent.json"
     benchmark_m4.save(scores, out, model=client.model)
+    print(f"\nwritten to {out}")
+    return 0
+
+
+def _cmd_sweep_m4(args: argparse.Namespace) -> int:
+    from sira.eval import sweep_m4
+    from sira.paths import RUNS_DIR
+
+    ensure_dirs()
+    out = RUNS_DIR / "m4_sweep.json"
+    try:
+        payload = sweep_m4.run(
+            out,
+            seeds=tuple(args.seeds),
+            temperature=args.temperature,
+            workers=args.workers,
+        )
+    except RuntimeError as exc:
+        print(f"{exc}\nSet SIRA_LLM_BASE_URL and SIRA_LLM_MODEL, or open a tunnel.")
+        return 1
+    print(sweep_m4.table(payload))
+    print()
+    print(sweep_m4.goal_table(payload))
     print(f"\nwritten to {out}")
     return 0
 
@@ -180,12 +230,23 @@ def main(argv: list[str] | None = None) -> int:
     p_m3.set_defaults(func=_cmd_bench_m3)
 
     p_test = sub.add_parser("test-m1", help="open the locked test genes for a frozen model")
-    p_test.add_argument("--models", nargs="+", default=["ridge_seq", "ridge_seq_bio"])
+    p_test.add_argument(
+        "--models",
+        nargs="+",
+        default=["ridge_seq", "ridge_seq_bio", "reynolds_rules", "uitei_rules"],
+    )
     p_test.set_defaults(func=_cmd_test_m1)
 
     p_m4 = sub.add_parser("bench-m4", help="compare the three controller variants")
     p_m4.add_argument("--limit", type=int, default=None, help="use only the first N tasks")
+    p_m4.add_argument("--workers", type=int, default=1, help="requests to keep in flight")
     p_m4.set_defaults(func=_cmd_bench_m4)
+
+    p_sweep = sub.add_parser("sweep-m4", help="repeat RQ3 over sampling seeds for the served model")
+    p_sweep.add_argument("--seeds", type=int, nargs="+", default=[1, 2, 3])
+    p_sweep.add_argument("--temperature", type=float, default=0.7)
+    p_sweep.add_argument("--workers", type=int, default=8)
+    p_sweep.set_defaults(func=_cmd_sweep_m4)
 
     p_fig = sub.add_parser("figures", help="draw the result figures from the saved run files")
     p_fig.set_defaults(func=_cmd_figures)

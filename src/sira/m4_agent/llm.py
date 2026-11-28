@@ -17,6 +17,7 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -62,6 +63,10 @@ class LLMClient:
     base_url: str = DEFAULT_BASE_URL
     model: str = DEFAULT_MODEL
     temperature: float = 0.0
+    # A seed only changes anything when the temperature is above zero. The headline
+    # run is greedy and reproducible; the repeat runs that estimate how much of the
+    # result is sampling noise set both.
+    seed: int | None = None
     max_tokens: int = 400
     timeout: float = 120.0
     # The endpoint is reached over a forwarded port, which can drop a connection
@@ -70,6 +75,9 @@ class LLMClient:
     retries: int = 3
     retry_delay: float = 5.0
     usage: Usage = field(default_factory=Usage)
+    # Requests are sent from several threads during a benchmark, so the running
+    # totals are taken under a lock.
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     def available(self) -> bool:
         try:
@@ -102,6 +110,8 @@ class LLMClient:
             # off so that the token counts measure the decision, not the thinking.
             "chat_template_kwargs": {"enable_thinking": False},
         }
+        if self.seed is not None:
+            payload["seed"] = self.seed
         if schema is not None:
             payload["response_format"] = {
                 "type": "json_schema",
@@ -137,7 +147,8 @@ class LLMClient:
         if data is None:
             elapsed = (time.perf_counter() - started) * 1000
             usage = Usage(calls=1, latency_ms=elapsed)
-            self.usage.add(usage)
+            with self._lock:
+                self.usage.add(usage)
             return Reply(content="", usage=usage, error=failure)
 
         elapsed = (time.perf_counter() - started) * 1000
@@ -148,7 +159,8 @@ class LLMClient:
             output_tokens=int(counts.get("completion_tokens", 0)),
             latency_ms=elapsed,
         )
-        self.usage.add(usage)
+        with self._lock:
+            self.usage.add(usage)
 
         content = data["choices"][0]["message"]["content"] or ""
         parsed = None

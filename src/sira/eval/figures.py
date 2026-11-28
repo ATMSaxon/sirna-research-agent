@@ -46,6 +46,8 @@ M1_LABELS = {
     "gbm_seq": "boosted trees, sequence",
     "ridge_seq_bio": "ridge, sequence + biophysics",
     "gbm_seq_bio": "boosted trees, sequence + biophysics",
+    "reynolds_rules": "published rules, Reynolds",
+    "uitei_rules": "published rules, Ui-Tei",
 }
 
 M3_LABELS = {
@@ -115,7 +117,7 @@ def efficacy_figure(out: Path) -> Path | None:
     if locked is None:
         ax.axis("off")
     else:
-        names = list(locked["models"])
+        names = sorted(locked["models"], key=lambda n: locked["models"][n]["macro_spearman"])
         values = [locked["models"][n]["macro_spearman"] for n in names]
         low = [values[i] - locked["models"][n]["spearman_ci_low"] for i, n in enumerate(names)]
         high = [locked["models"][n]["spearman_ci_high"] - values[i] for i, n in enumerate(names)]
@@ -136,8 +138,8 @@ def efficacy_figure(out: Path) -> Path | None:
         effect = locked["biophysics_effect"]
         ax.set_title(
             f"Locked test, {effect['n_groups']} genes\n"
-            f"biophysics effect {effect['difference']:+.3f} "
-            f"[{effect['ci_low']:+.3f}, {effect['ci_high']:+.3f}]"
+            f"biophysics effect {effect['difference']:+.4f} "
+            f"[{effect['ci_low']:+.4f}, {effect['ci_high']:+.4f}]"
         )
         ax.grid(axis="x", color="#e6e6e6", linewidth=0.6)
         ax.set_axisbelow(True)

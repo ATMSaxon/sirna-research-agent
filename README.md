@@ -89,11 +89,22 @@ ridge_seq            24     0      0.628    [+0.585, +0.670]    0.092        0.0
 gbm_seq              24     0      0.596    [+0.558, +0.632]    0.096        0.096
 ridge_seq_bio        24     0      0.646    [+0.606, +0.684]    0.092        0.063
 gbm_seq_bio          24     0      0.617    [+0.587, +0.646]    0.093        0.075
+reynolds_rules       24     0      0.471    [+0.427, +0.513]    0.102        0.101
+uitei_rules          24     0      0.511    [+0.456, +0.559]    0.100        0.111
 ```
 
 Adding the biophysical block to the linear model raises the macro rank correlation by
 0.018, with a paired interval over genes of [+0.008, +0.028] that excludes zero, and it
 lowers the top three regret from 0.078 to 0.063. The improvement is real and small.
+
+The last two rows are the selection rules of Reynolds et al. (2004) and Ui-Tei et al.
+(2004), implemented from the published criteria and fitted to nothing here beyond the
+two numbers that put a count of satisfied criteria onto the response scale. They are the
+outside reference the learned models have to beat, and both are beaten by a wide margin,
+0.158 for Reynolds with an interval of [-0.204, -0.108] and 0.117 for Ui-Tei with
+[-0.152, -0.086]. The comparison between learned models and a constant predictor says
+only that something was learned, while the comparison with published rules says the
+family is worth using at all.
 
 Gradient boosting is worse than the linear model, by 0.032 with a paired interval of
 [-0.055, -0.010], and adding features does not rescue it. The extra capacity is not
@@ -113,8 +124,12 @@ seen.
 model             genes  records   spearman              95% CI      MAE  top3 regret
 ridge_seq             6      430      0.660    [+0.618, +0.701]    0.107        0.093
 ridge_seq_bio         6      430      0.684    [+0.657, +0.711]    0.106        0.085
+reynolds_rules        6      430      0.542    [+0.497, +0.588]    0.119        0.112
+uitei_rules           6      430      0.564    [+0.487, +0.628]    0.119        0.212
 
-biophysics effect   +0.0236   [+0.0004, +0.0473]   over 6 genes
+biophysics effect           +0.0236   [+0.0004, +0.0473]   over 6 genes
+against Reynolds rules      +0.1423   [+0.1207, +0.1623]   over 6 genes
+against Ui-Tei rules        +0.1197   [+0.0702, +0.1774]   over 6 genes
 ```
 
 ![Ranking quality on development and on the locked test genes](docs/figures/rq1_efficacy.png)
@@ -123,6 +138,12 @@ The test result agrees with development in direction and in size, 0.024 against 
 The interval only just excludes zero, because six genes is a small number of independent
 groups, and the effect should be read as small and consistent rather than as firmly
 established.
+
+The published rules were scored on the same genes after that comparison was made. The
+model choice had already been frozen on development, and a rule set has nothing fitted
+on these genes to begin with, so the two rows add a reference point without adding a
+decision. Both rule sets rank better here than on development, and both stay about 0.12
+to 0.14 below the model that was chosen.
 
 ## What the delivery data supports, and how the plan changed
 

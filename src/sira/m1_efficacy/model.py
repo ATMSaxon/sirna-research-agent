@@ -22,7 +22,7 @@ from sklearn.ensemble import HistGradientBoostingRegressor
 from sklearn.linear_model import Ridge
 from sklearn.preprocessing import StandardScaler
 
-from sira.m1_efficacy import encoding
+from sira.m1_efficacy import encoding, rules
 from sira.schemas import (
     CandidateRecord,
     EfficacyEstimate,
@@ -40,6 +40,8 @@ MODEL_SPECS: dict[str, dict] = {
     "gbm_seq": {"kind": "gbm", "blocks": ("onehot", "kmer")},
     "ridge_seq_bio": {"kind": "ridge", "blocks": ("onehot", "biophysics")},
     "gbm_seq_bio": {"kind": "gbm", "blocks": ("onehot", "kmer", "biophysics")},
+    "reynolds_rules": {"kind": "rules", "blocks": (), "rule_set": "reynolds"},
+    "uitei_rules": {"kind": "rules", "blocks": (), "rule_set": "uitei"},
 }
 
 
@@ -57,6 +59,13 @@ class EfficacyModel:
     training_mean: float = 0.0
     residual_scale: float = 0.0
     seed: int = 0
+    # A published rule set returns a count of satisfied criteria, which is on no
+    # particular scale. Two numbers map it onto the response scale so that the
+    # error columns can be read beside the other models; the ordering a rule set
+    # produces does not depend on them.
+    rule_set: str = ""
+    rule_slope: float = 0.0
+    rule_intercept: float = 0.0
 
     @property
     def uses_biophysics(self) -> bool:
@@ -72,6 +81,9 @@ class EfficacyModel:
         return x
 
     def predict(self, guides: list[str], vectors: list[FeatureVector] | None = None) -> np.ndarray:
+        if self.kind == "rules":
+            counts = np.array([rules.score(self.rule_set, g) for g in guides], dtype=np.float64)
+            return self.rule_intercept + self.rule_slope * counts
         if self.kind == "mean" or self.estimator is None:
             return np.full(len(guides), self.training_mean)
         x = self._matrix(guides, vectors)
@@ -101,6 +113,16 @@ def fit(
     )
     if kind == "mean":
         model.residual_scale = float(np.std(y)) if len(y) else 0.0
+        return model
+
+    if kind == "rules":
+        model.rule_set = spec["rule_set"]
+        counts = np.array([rules.score(model.rule_set, g) for g in guides], dtype=np.float64)
+        if len(y) and float(np.std(counts)) > 0:
+            model.rule_slope, model.rule_intercept = np.polyfit(counts, y, 1)
+        else:
+            model.rule_intercept = model.training_mean
+        model.residual_scale = float(np.std(y - model.predict(guides)))
         return model
 
     if "biophysics" in blocks:
